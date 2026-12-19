@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<title>Tetris DIY — 網頁版</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overscroll-behavior:none}
+  body{background:#141414;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+       display:flex;flex-direction:column;align-items:center;
+       padding:env(safe-area-inset-top) 8px calc(env(safe-area-inset-bottom) + 8px);
+       touch-action:none;user-select:none;-webkit-user-select:none}
+  header{width:100%;max-width:520px;display:flex;align-items:baseline;gap:10px;padding:6px 2px}
+  header h1{font-size:22px;margin:0;letter-spacing:3px}
+  header span{color:#999;font-size:12px}
+  header .sp{flex:1}
+  .iconbtn{background:#262626;color:#fff;border:1px solid #444;border-radius:10px;
+           min-width:44px;height:40px;font-size:17px;cursor:pointer}
+  main{display:flex;gap:10px;align-items:flex-start;justify-content:center;width:100%;max-width:520px}
+  #boardWrap{position:relative;line-height:0;outline:none}
+  canvas#board{background:#000;border:2px solid #fff;border-radius:4px}
+  aside{display:flex;flex-direction:column;gap:10px;min-width:92px}
+  .panel{background:#1e1e1e;border:1px solid #383838;border-radius:10px;padding:8px 10px}
+  .panel .k{color:#999;font-size:11px;letter-spacing:1px}
+  .panel .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+  canvas#next{display:block;margin:2px auto 0}
+  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+           gap:12px;background:rgba(0,0,0,.78);line-height:1.4;text-align:center;padding:16px;border-radius:4px}
+  #overlay[hidden]{display:none}
+  #overlay h2{margin:0;font-size:30px;letter-spacing:2px}
+  #overlay p{margin:0;color:#ccc;font-size:14px}
+  .bigbtn{background:#fff;color:#000;border:0;border-radius:12px;padding:14px 34px;
+          font-size:18px;font-weight:700;cursor:pointer;min-height:52px}
+  #nameRow{display:flex;gap:8px}
+  #nameRow[hidden]{display:none}
+  #playerName{width:150px;padding:12px;border-radius:10px;border:1px solid #555;background:#222;color:#fff;font-size:16px}
+  #boardList{margin:0;padding-left:22px;text-align:left;font-size:14px;color:#ddd;max-height:150px;overflow:auto}
+  #controls{width:100%;max-width:520px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+  #controls button{background:#262626;color:#fff;border:1px solid #484848;border-radius:14px;
+                   height:64px;font-size:24px;cursor:pointer;touch-action:none}
+  #controls button:active{background:#3d3d3d}
+  #controls small{display:block;font-size:10px;color:#aaa;margin-top:2px}
+  footer{color:#777;font-size:11px;margin-top:8px;text-align:center;line-height:1.5}
+  #padStatus{color:#8f8}
+  /* 平板 / 電腦：版面放寬、字級放大，按鈕保留給觸控螢幕 */
+  @media (min-width:700px){
+    header,main,#controls{max-width:720px}
+    header h1{font-size:30px}
+    header span{font-size:14px}
+    aside{min-width:132px;gap:12px}
+    .panel{padding:12px 14px}
+    .panel .k{font-size:13px}
+    .panel .v{font-size:28px}
+    canvas#next{width:104px;height:104px}
+    #controls button{height:72px;font-size:28px}
+    footer{font-size:13px}
+  }
+  /* 矮螢幕（手機/平板橫向）：壓縮周邊，棋盤優先 */
+  @media (max-height:560px){
+    header{padding:2px}
+    header h1{font-size:18px}
+    .iconbtn{height:34px;min-width:40px}
+    aside{gap:6px}
+    .panel{padding:5px 8px}
+    .panel .v{font-size:16px}
+    canvas#next{width:56px;height:56px}
+    #controls{margin-top:6px}
+    #controls button{height:52px;font-size:20px}
+    footer{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>TETRIS</h1><span>DIY 網頁版</span><div class="sp"></div>
+  <button class="iconbtn" id="musicBtn" aria-label="音樂開關">🔇</button>
+  <button class="iconbtn" id="pauseBtn" aria-label="暫停">⏸</button>
+</header>
+
+<main>
+  <div id="boardWrap" tabindex="0" aria-label="遊戲區，點擊後可用鍵盤操作">
+    <canvas id="board" width="300" height="600"></canvas>
+    <div id="overlay">
+      <h2 id="ovTitle">TETRIS</h2>
+      <p id="ovText">左右滑動移動、點按旋轉<br>下滑加速、快速下滑直接落下</p>
+      <div id="nameRow" hidden>
+        <input id="playerName" maxlength="10" placeholder="你的名字" autocomplete="off">
+        <button class="bigbtn" id="saveBtn" style="padding:12px 18px">存分</button>
+      </div>
+      <ol id="boardList" hidden></ol>
+      <button class="bigbtn" id="startBtn">開始遊戲</button>
+    </div>
+  </div>
+  <aside>
+    <div class="panel"><div class="k">NEXT</div><canvas id="next" width="84" height="84"></canvas></div>
+    <div class="panel"><div class="k">SCORE</div><div class="v" id="score">0</div></div>
+    <div class="panel"><div class="k">LEVEL</div><div class="v" id="level">1</div></div>
+    <div class="panel"><div class="k">LINES</div><div class="v" id="lines">0</div></div>
+    <div class="panel"><div class="k">BEST</div><div class="v" id="best">0</div></div>
+  </aside>
+</main>
+
+<div id="controls">
+  <button data-act="left" aria-label="左移">◀<small>左移</small></button>
+  <button data-act="rotate" aria-label="旋轉">⟳<small>旋轉</small></button>
+  <button data-act="right" aria-label="右移">▶<small>右移</small></button>
+  <button data-act="down" aria-label="加速下落">▼<small>加速</small></button>
+  <button data-act="drop" aria-label="直接落下">⤓<small>落下</small></button>
+</div>
+<footer>鍵盤：←→/AD 移動、↑/W/X 旋轉、↓/S 加速、空白鍵落下、P/Esc 暫停、Enter 開始<br>
+搖桿：方向鍵/左搖桿移動、A/B/X/Y 旋轉、↑ 落下、Start 暫停 <span id="padStatus"></span></footer>
+<audio id="bgm" src="../assets/bgm.mp3" loop preload="none"></audio>
+
+<script>
+"use strict";
+/* ===== 原 Python 版 settings.py 的形狀 / 顏色 / 計分，原封不動搬過來 ===== */
+const COLS = 10, ROWS = 20;
+const SHAPES = {
+  I:[[[0,1],[1,1],[2,1],[3,1]],[[2,0],[2,1],[2,2],[2,3]],[[0,2],[1,2],[2,2],[3,2]],[[1,0],[1,1],[1,2],[1,3]]],
+  J:[[[0,0],[0,1],[1,1],[2,1]],[[1,0],[2,0],[1,1],[1,2]],[[0,1],[1,1],[2,1],[2,2]],[[1,0],[1,1],[0,2],[1,2]]],
+  L:[[[2,0],[0,1],[1,1],[2,1]],[[1,0],[1,1],[1,2],[2,2]],[[0,1],[1,1],[2,1],[0,2]],[[0,0],[1,0],[1,1],[1,2]]],
+  O:[[[1,0],[2,0],[1,1],[2,1]]],
+  S:[[[1,0],[2,0],[0,1],[1,1]],[[1,0],[1,1],[2,1],[2,2]],[[1,1],[2,1],[0,2],[1,2]],[[0,0],[0,1],[1,1],[1,2]]],
+  T:[[[1,0],[0,1],[1,1],[2,1]],[[1,0],[1,1],[2,1],[1,2]],[[0,1],[1,1],[2,1],[1,2]],[[1,0],[0,1],[1,1],[1,2]]],
+  Z:[[[0,0],[1,0],[1,1],[2,1]],[[2,0],[1,1],[2,1],[1,2]],[[0,1],[1,1],[1,2],[2,2]],[[1,0],[0,1],[0,2],[1,1]]]
+};
+const COLORS = {I:"#00ffff",J:"#0000ff",L:"#ffa500",O:"#ffff00",S:"#00ff00",T:"#ff00ff",Z:"#ff0000"};
+const START_SPEED = 500, SPEED_DECREMENT = 20, MIN_SPEED = 100, SOFT_DROP_SPEED = 50;
+const SCORE_PER_LINE = [0,100,300,500,800];
+const TYPES = Object.keys(SHAPES);
+
+/* ===== 純邏輯（可單獨測試） ===== */
+function emptyGrid(){ return Array.from({length:ROWS},()=>Array(COLS).fill(null)); }
+function positions(p){ return SHAPES[p.type][p.rot].map(([x,y])=>[p.x+x,p.y+y]); }
+function isValid(grid,p){
+  return positions(p).every(([x,y])=> x>=0 && x<COLS && y<ROWS && (y<0 || !grid[y][x]));
+}
+function clearRows(grid){
+  const kept = grid.filter(row=>row.some(c=>!c));
+  const cleared = ROWS - kept.length;
+  while(kept.length<ROWS) kept.unshift(Array(COLS).fill(null));
+  return {grid:kept, cleared};
+}
+function randomPiece(){
+  // 原版是 random.choice（非 7-bag），保留原行為；出生 x 由原版的 5 改為置中的 3
+  return {type:TYPES[Math.floor(Math.random()*TYPES.length)], x:3, y:-1, rot:0};
+}
+
+/* ===== 遊戲狀態 ===== */
+let grid, cur, nxt, score, level, lines, fallSpeed, state="ready"; // ready|playing|paused|over
+let dropAcc=0, lastTs=0, softDrop=false, saved=false;
+
+const $=id=>document.getElementById(id);
+const board=$("board"), bctx=board.getContext("2d");
+const nextCv=$("next"), nctx=nextCv.getContext("2d");
+let cell=30;
+
+function fit(){
+  const wide=innerWidth>=700, short=innerHeight<=560;
+  const asideW=wide?152:112;
+  const ctrlH=short?104:(wide?168:150), headH=short?44:(wide?76:64);
+  const availW=Math.min(innerWidth-16,wide?720:520)-asideW;
+  const availH=innerHeight-headH-ctrlH;
+  cell=Math.max(14,Math.floor(Math.min(availW/COLS,availH/ROWS)));
+  const dpr=Math.min(devicePixelRatio||1,2);
+  board.style.width=(cell*COLS)+"px"; board.style.height=(cell*ROWS)+"px";
+  board.width=cell*COLS*dpr; board.height=cell*ROWS*dpr;
+  bctx.setTransform(dpr,0,0,dpr,0,0);
+  draw();
+}
+addEventListener("resize",fit);
+
+function drawBlock(ctx,x,y,size,color,ghost){
+  ctx.fillStyle=color;
+  if(ghost){ ctx.globalAlpha=.22; }
+  ctx.fillRect(x*size+1,y*size+1,size-2,size-2);
+  ctx.globalAlpha=1;
+  ctx.strokeStyle="rgba(255,255,255,.35)";
+  ctx.strokeRect(x*size+1.5,y*size+1.5,size-3,size-3);
+}
+function draw(){
+  if(!grid) return;
+  bctx.fillStyle="#000"; bctx.fillRect(0,0,cell*COLS,cell*ROWS);
+  bctx.strokeStyle="#282828"; bctx.lineWidth=1; bctx.beginPath();
+  for(let i=1;i<COLS;i++){bctx.moveTo(i*cell,0);bctx.lineTo(i*cell,cell*ROWS);}
+  for(let i=1;i<ROWS;i++){bctx.moveTo(0,i*cell);bctx.lineTo(cell*COLS,i*cell);}
+  bctx.stroke();
+  grid.forEach((row,y)=>row.forEach((c,x)=>{ if(c) drawBlock(bctx,x,y,cell,c,false); }));
+  if(cur && state!=="over"){
+    const ghost={...cur};
+    while(isValid(grid,{...ghost,y:ghost.y+1})) ghost.y++;
+    if(ghost.y!==cur.y) positions(ghost).forEach(([x,y])=>{ if(y>=0) drawBlock(bctx,x,y,cell,COLORS[cur.type],true); });
+    positions(cur).forEach(([x,y])=>{ if(y>=0) drawBlock(bctx,x,y,cell,COLORS[cur.type],false); });
+  }
+  // Next
+  nctx.clearRect(0,0,84,84);
+  if(nxt){
+    const cells=SHAPES[nxt.type][0], s=19;
+    const xs=cells.map(c=>c[0]), ys=cells.map(c=>c[1]);
+    const ox=(84-(Math.max(...xs)-Math.min(...xs)+1)*s)/2-Math.min(...xs)*s;
+    const oy=(84-(Math.max(...ys)-Math.min(...ys)+1)*s)/2-Math.min(...ys)*s;
+    cells.forEach(([x,y])=>{
+      nctx.fillStyle=COLORS[nxt.type];
+      nctx.fillRect(ox+x*s+1,oy+y*s+1,s-2,s-2);
+      nctx.strokeStyle="rgba(255,255,255,.35)"; nctx.strokeRect(ox+x*s+1.5,oy+y*s+1.5,s-3,s-3);
+    });
+  }
+  $("score").textContent=score; $("level").textContent=level; $("lines").textContent=lines;
+  $("best").textContent=Math.max(score,loadBoard()[0]?.score||0);
+}
+
+/* ===== 排行榜：原版 leaderboard.json → localStorage，同樣保留前 10 名 ===== */
+const LB_KEY="tetris-diy-leaderboard";
+function loadBoard(){ try{return JSON.parse(localStorage.getItem(LB_KEY))||[]}catch{return[]} }
+function addScore(name,sc){
+  const b=loadBoard(); b.push({name,score:sc});
+  b.sort((a,b2)=>b2.score-a.score);
+  localStorage.setItem(LB_KEY,JSON.stringify(b.slice(0,10)));
+}
+
+/* ===== 流程 ===== */
+function newGame(){
+  grid=emptyGrid(); score=0; level=1; lines=0; fallSpeed=START_SPEED;
+  cur=randomPiece(); nxt=randomPiece(); dropAcc=0; saved=false;
+  state="playing"; $("overlay").hidden=true; $("pauseBtn").textContent="⏸";
+  draw();
+}
+function lockPiece(){
+  let topped=false;
+  positions(cur).forEach(([x,y])=>{ if(y<0) topped=true; else grid[y][x]=COLORS[cur.type]; });
+  const r=clearRows(grid); grid=r.grid;
+  if(r.cleared>0){
+    score+=SCORE_PER_LINE[r.cleared]*level;
+    lines+=r.cleared;
+    // 原版邏輯：每累積 10 行升一級，速度 -20ms，下限 100ms
+    while(lines/10>=level){ level++; fallSpeed=Math.max(MIN_SPEED,fallSpeed-SPEED_DECREMENT); }
+  }
+  cur=nxt; nxt=randomPiece(); dropAcc=0;
+  if(topped || !isValid(grid,cur)) gameOver();
+  draw();
+}
+function stepDown(){
+  if(isValid(grid,{...cur,y:cur.y+1})) cur.y++; else lockPiece();
+}
+function gameOver(){
+  state="over";
+  $("ovTitle").textContent="GAME OVER";
+  $("ovText").textContent="分數 "+score+"・等級 "+level+"・消行 "+lines;
+  $("nameRow").hidden=false; $("startBtn").textContent="再玩一次";
+  showBoard(); $("overlay").hidden=false; draw();
+}
+function showBoard(){
+  const b=loadBoard(), ol=$("boardList");
+  ol.innerHTML=b.length? b.map(e=>"<li>"+escapeHtml(e.name)+"："+e.score+"</li>").join("") : "<li>尚無紀錄</li>";
+  ol.hidden=false;
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function togglePause(){
+  if(state==="playing"){ state="paused"; $("pauseBtn").textContent="▶";
+    $("ovTitle").textContent="PAUSED"; $("ovText").textContent=""; $("nameRow").hidden=true;
+    $("boardList").hidden=true; $("startBtn").textContent="繼續"; $("overlay").hidden=false; }
+  else if(state==="paused"){ state="playing"; $("pauseBtn").textContent="⏸"; $("overlay").hidden=true; }
+}
+function loop(ts){
+  requestAnimationFrame(loop);
+  pollGamepad();
+  const dt=Math.min(ts-lastTs,100); lastTs=ts;
+  if(state!=="playing") return;
+  dropAcc+=dt;
+  const speed=softDrop?SOFT_DROP_SPEED:fallSpeed;
+  while(dropAcc>=speed){ dropAcc-=speed; stepDown(); if(state!=="playing") break; }
+  draw();
+}
+requestAnimationFrame(loop);
+
+/* ===== 操作 ===== */
+function move(dx){ if(state==="playing" && isValid(grid,{...cur,x:cur.x+dx})){cur.x+=dx;draw();} }
+function rotate(){
+  if(state!=="playing") return;
+  const rot=(cur.rot+1)%SHAPES[cur.type].length;
+  // 原版無 wall kick；手機版加小幅踢牆，貼牆時才轉得動
+  for(const kick of [0,-1,1,-2,2]){
+    const cand={...cur,rot,x:cur.x+kick};
+    if(isValid(grid,cand)){ cur=cand; draw(); return; }
+  }
+}
+function hardDrop(){
+  if(state!=="playing") return;
+  while(isValid(grid,{...cur,y:cur.y+1})) cur.y++;
+  lockPiece();
+}
+const actions={left:()=>move(-1),right:()=>move(1),rotate,drop:hardDrop,
+               down:()=>{ if(state==="playing"){stepDown();draw();} }};
+
+// 按鈕：按住連發（左右/加速），旋轉/落下單次觸發
+document.querySelectorAll("#controls button").forEach(btn=>{
+  const act=btn.dataset.act; let delay,repeater;
+  const stop=()=>{clearTimeout(delay);clearInterval(repeater); if(act==="down")softDrop=false;};
+  btn.addEventListener("pointerdown",e=>{
+    e.preventDefault(); btn.setPointerCapture(e.pointerId);
+    if(act==="down") softDrop=true;
+    actions[act]();
+    if(act==="left"||act==="right"||act==="down"){
+      delay=setTimeout(()=>{repeater=setInterval(actions[act],act==="down"?50:70);},220);
+    }
+  });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>btn.addEventListener(ev,stop));
+});
+
+// 棋盤手勢：左右滑移動、點按旋轉、下滑加速、快速下滑落下
+let touch=null;
+board.addEventListener("pointerdown",e=>{ touch={x:e.clientX,y:e.clientY,t:performance.now(),moved:0}; });
+board.addEventListener("pointermove",e=>{
+  if(!touch||state!=="playing") return;
+  const dx=e.clientX-touch.x, dy=e.clientY-touch.y, step=cell*0.9;
+  while(Math.abs(dx-touch.moved*step)>=step){
+    const dir=Math.sign(dx-touch.moved*step); move(dir); touch.moved+=dir;
+  }
+  if(dy>cell*1.2) softDrop=true;
+});
+board.addEventListener("pointerup",e=>{
+  if(!touch) return;
+  const dx=e.clientX-touch.x, dy=e.clientY-touch.y, dt=performance.now()-touch.t;
+  softDrop=false;
+  if(state==="playing"){
+    if(dy>70 && dt<280 && Math.abs(dy)>Math.abs(dx)*1.5) hardDrop();
+    else if(Math.hypot(dx,dy)<12 && dt<300) rotate();
+  }
+  touch=null;
+});
+board.addEventListener("pointercancel",()=>{touch=null;softDrop=false;});
+
+// 鍵盤：原版鍵位（←→↑↓、空白鍵、P）＋ WASD/X/Esc/Enter
+addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT") return;
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k==="ArrowLeft"||k==="a"){move(-1);e.preventDefault();}
+  else if(k==="ArrowRight"||k==="d"){move(1);e.preventDefault();}
+  else if(k==="ArrowUp"||k==="w"||k==="x"){if(!e.repeat)rotate();e.preventDefault();}
+  else if(k==="ArrowDown"||k==="s"){softDrop=true;e.preventDefault();}
+  else if(k===" "){if(!e.repeat)hardDrop();e.preventDefault();}
+  else if(k==="p"||k==="Escape"){if(!e.repeat)togglePause();}
+  else if(k==="Enter"&&state!=="playing"){state==="paused"?togglePause():newGame();}
+});
+addEventListener("keyup",e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k==="ArrowDown"||k==="s") softDrop=false;
+});
+
+// 搖桿（Gamepad API，standard mapping）：
+// 方向鍵/左搖桿移動與加速、A/B/X/Y/LB/RB 旋轉、方向鍵↑ 落下、Start/Select 暫停
+const padPrev={}; let padSoft=false, padBroken=false;
+function padEdge(name,on,fn){
+  const now=performance.now(), st=padPrev[name]||(padPrev[name]={on:false,t:0,last:0});
+  if(on&&!st.on){ fn(); st.t=now; st.last=now; }
+  else if(on&&(name==="left"||name==="right")&&now-st.t>220&&now-st.last>=70){ fn(); st.last=now; }
+  st.on=on;
+}
+function pollGamepad(){
+  if(padBroken) return;
+  let pads;
+  try{ pads=navigator.getGamepads?navigator.getGamepads():[]; }
+  catch{ padBroken=true; return; } // 跨來源 iframe 權限政策會 throw，停用搖桿、遊戲照跑
+  const gp=[...pads].find(p=>p&&p.connected);
+  if(!gp){ if(padSoft){softDrop=false;padSoft=false;} return; }
+  const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
+  const ax=gp.axes[0]||0, ay=gp.axes[1]||0, DZ=0.45;
+  padEdge("left", b(14)||ax<-DZ, ()=>move(-1));
+  padEdge("right",b(15)||ax> DZ, ()=>move(1));
+  padEdge("rotate",b(0)||b(1)||b(2)||b(3)||b(4)||b(5), rotate);
+  padEdge("drop", b(12), hardDrop);
+  padEdge("pause",b(9)||b(8), ()=>{ if(state==="playing"||state==="paused") togglePause(); });
+  padEdge("start",b(9), ()=>{ if(state==="ready"||state==="over") newGame(); });
+  const down=b(13)||ay>DZ;
+  if(down!==padSoft){ padSoft=down; softDrop=down; }
+}
+addEventListener("gamepadconnected",e=>{
+  $("padStatus").textContent="🎮 "+e.gamepad.id.slice(0,32)+" 已連接";
+});
+addEventListener("gamepaddisconnected",()=>{ $("padStatus").textContent=""; });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&state==="playing") togglePause(); });
+
+$("startBtn").addEventListener("click",e=>{ e.currentTarget.blur();
+  state==="paused"?togglePause():newGame(); $("boardWrap").focus(); });
+$("pauseBtn").addEventListener("click",e=>{ e.currentTarget.blur(); togglePause(); $("boardWrap").focus(); });
+$("saveBtn").addEventListener("click",()=>{
+  const name=$("playerName").value.trim();
+  if(name&&!saved){ addScore(name.slice(0,10),score); saved=true; showBoard(); draw(); }
+});
+const bgm=$("bgm"); bgm.volume=.5; // 原版音量 0.5
+$("musicBtn").addEventListener("click",()=>{
+  if(bgm.paused){ bgm.play().then(()=>$("musicBtn").textContent="🔊").catch(()=>{}); }
+  else { bgm.pause(); $("musicBtn").textContent="🔇"; }
+});
+
+/* 初始畫面 */
+grid=emptyGrid(); cur=randomPiece(); nxt=randomPiece(); score=0; level=1; lines=0;
+fit();
+</script>
+</body>
+</html>
