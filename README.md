@@ -52,6 +52,22 @@ python3 main.py
 ### Game Over
 When the game ends, type your name and press **Enter** to save your score to the leaderboard.
 
+## Mobile Web Version （手機網頁版）
+
+`web/index.html` is a single-file mobile web port of the Pygame version — no build step, no dependencies. Serve the repo root with any static server and open `web/` on a phone:
+
+```bash
+python3 -m http.server 8000
+# then open http://<your-ip>:8000/web/ on the phone
+```
+
+Serving from the repo root lets the page load the original `assets/bgm.mp3` (music toggle in the header, off by default).
+
+*   Same shapes, colors, scoring (`100/300/500/800 × level`), speed curve (500 ms start, −20 ms per 10 lines, min 100 ms), soft/hard drop, pause, next-piece preview, and top-10 leaderboard (stored in `localStorage` instead of `leaderboard.json`).
+*   Touch controls: five on-screen buttons (hold to repeat) plus board gestures — swipe left/right to move, tap to rotate, swipe down for soft drop, quick flick down for hard drop.
+*   Small fixes vs. the original: pieces spawn centered (`x=3` instead of `x=5`), rotation has a small wall kick, and a ghost piece shows the landing spot. Piece generation stays `random.choice`-style (not 7-bag), same as the original.
+*   Keyboard controls are unchanged: arrows, Space for hard drop, `P` to pause.
+
 ## Project Structure
 
 *   `main.py`: Entry point of the game.
