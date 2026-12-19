@@ -19,7 +19,7 @@
   .iconbtn{background:#262626;color:#fff;border:1px solid #444;border-radius:10px;
            min-width:44px;height:40px;font-size:17px;cursor:pointer}
   main{display:flex;gap:10px;align-items:flex-start;justify-content:center;width:100%;max-width:520px}
-  #boardWrap{position:relative;line-height:0}
+  #boardWrap{position:relative;line-height:0;outline:none}
   canvas#board{background:#000;border:2px solid #fff;border-radius:4px}
   aside{display:flex;flex-direction:column;gap:10px;min-width:92px}
   .panel{background:#1e1e1e;border:1px solid #383838;border-radius:10px;padding:8px 10px}
@@ -80,7 +80,7 @@
 </header>
 
 <main>
-  <div id="boardWrap">
+  <div id="boardWrap" tabindex="0" aria-label="遊戲區，點擊後可用鍵盤操作">
     <canvas id="board" width="300" height="600"></canvas>
     <div id="overlay">
       <h2 id="ovTitle">TETRIS</h2>
@@ -351,7 +351,7 @@ addEventListener("keyup",e=>{
 
 // 搖桿（Gamepad API，standard mapping）：
 // 方向鍵/左搖桿移動與加速、A/B/X/Y/LB/RB 旋轉、方向鍵↑ 落下、Start/Select 暫停
-const padPrev={}; let padSoft=false;
+const padPrev={}; let padSoft=false, padBroken=false;
 function padEdge(name,on,fn){
   const now=performance.now(), st=padPrev[name]||(padPrev[name]={on:false,t:0,last:0});
   if(on&&!st.on){ fn(); st.t=now; st.last=now; }
@@ -359,7 +359,10 @@ function padEdge(name,on,fn){
   st.on=on;
 }
 function pollGamepad(){
-  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  if(padBroken) return;
+  let pads;
+  try{ pads=navigator.getGamepads?navigator.getGamepads():[]; }
+  catch{ padBroken=true; return; } // 跨來源 iframe 權限政策會 throw，停用搖桿、遊戲照跑
   const gp=[...pads].find(p=>p&&p.connected);
   if(!gp){ if(padSoft){softDrop=false;padSoft=false;} return; }
   const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
@@ -379,8 +382,9 @@ addEventListener("gamepadconnected",e=>{
 addEventListener("gamepaddisconnected",()=>{ $("padStatus").textContent=""; });
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&state==="playing") togglePause(); });
 
-$("startBtn").addEventListener("click",()=>{ state==="paused"?togglePause():newGame(); });
-$("pauseBtn").addEventListener("click",togglePause);
+$("startBtn").addEventListener("click",e=>{ e.currentTarget.blur();
+  state==="paused"?togglePause():newGame(); $("boardWrap").focus(); });
+$("pauseBtn").addEventListener("click",e=>{ e.currentTarget.blur(); togglePause(); $("boardWrap").focus(); });
 $("saveBtn").addEventListener("click",()=>{
   const name=$("playerName").value.trim();
   if(name&&!saved){ addScore(name.slice(0,10),score); saved=true; showBoard(); draw(); }
