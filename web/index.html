@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#141414">
-<title>Tetris DIY — 手機網頁版</title>
+<title>Tetris DIY — 網頁版</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overscroll-behavior:none}
@@ -43,11 +43,38 @@
   #controls button:active{background:#3d3d3d}
   #controls small{display:block;font-size:10px;color:#aaa;margin-top:2px}
   footer{color:#777;font-size:11px;margin-top:8px;text-align:center;line-height:1.5}
+  #padStatus{color:#8f8}
+  /* 平板 / 電腦：版面放寬、字級放大，按鈕保留給觸控螢幕 */
+  @media (min-width:700px){
+    header,main,#controls{max-width:720px}
+    header h1{font-size:30px}
+    header span{font-size:14px}
+    aside{min-width:132px;gap:12px}
+    .panel{padding:12px 14px}
+    .panel .k{font-size:13px}
+    .panel .v{font-size:28px}
+    canvas#next{width:104px;height:104px}
+    #controls button{height:72px;font-size:28px}
+    footer{font-size:13px}
+  }
+  /* 矮螢幕（手機/平板橫向）：壓縮周邊，棋盤優先 */
+  @media (max-height:560px){
+    header{padding:2px}
+    header h1{font-size:18px}
+    .iconbtn{height:34px;min-width:40px}
+    aside{gap:6px}
+    .panel{padding:5px 8px}
+    .panel .v{font-size:16px}
+    canvas#next{width:56px;height:56px}
+    #controls{margin-top:6px}
+    #controls button{height:52px;font-size:20px}
+    footer{display:none}
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>TETRIS</h1><span>DIY 手機網頁版</span><div class="sp"></div>
+  <h1>TETRIS</h1><span>DIY 網頁版</span><div class="sp"></div>
   <button class="iconbtn" id="musicBtn" aria-label="音樂開關">🔇</button>
   <button class="iconbtn" id="pauseBtn" aria-label="暫停">⏸</button>
 </header>
@@ -82,7 +109,8 @@
   <button data-act="down" aria-label="加速下落">▼<small>加速</small></button>
   <button data-act="drop" aria-label="直接落下">⤓<small>落下</small></button>
 </div>
-<footer>鍵盤：← → 移動、↑ 旋轉、↓ 加速、空白鍵落下、P 暫停</footer>
+<footer>鍵盤：←→/AD 移動、↑/W/X 旋轉、↓/S 加速、空白鍵落下、P/Esc 暫停、Enter 開始<br>
+搖桿：方向鍵/左搖桿移動、A/B/X/Y 旋轉、↑ 落下、Start 暫停 <span id="padStatus"></span></footer>
 <audio id="bgm" src="../assets/bgm.mp3" loop preload="none"></audio>
 
 <script>
@@ -130,8 +158,10 @@ const nextCv=$("next"), nctx=nextCv.getContext("2d");
 let cell=30;
 
 function fit(){
-  const asideW=112, ctrlH=150, headH=64;
-  const availW=Math.min(innerWidth-16,520)-asideW;
+  const wide=innerWidth>=700, short=innerHeight<=560;
+  const asideW=wide?152:112;
+  const ctrlH=short?104:(wide?168:150), headH=short?44:(wide?76:64);
+  const availW=Math.min(innerWidth-16,wide?720:520)-asideW;
   const availH=innerHeight-headH-ctrlH;
   cell=Math.max(14,Math.floor(Math.min(availW/COLS,availH/ROWS)));
   const dpr=Math.min(devicePixelRatio||1,2);
@@ -235,6 +265,7 @@ function togglePause(){
 }
 function loop(ts){
   requestAnimationFrame(loop);
+  pollGamepad();
   const dt=Math.min(ts-lastTs,100); lastTs=ts;
   if(state!=="playing") return;
   dropAcc+=dt;
@@ -301,18 +332,51 @@ board.addEventListener("pointerup",e=>{
 });
 board.addEventListener("pointercancel",()=>{touch=null;softDrop=false;});
 
-// 鍵盤（桌面測試用，鍵位同原版）
+// 鍵盤：原版鍵位（←→↑↓、空白鍵、P）＋ WASD/X/Esc/Enter
 addEventListener("keydown",e=>{
   if(e.target.tagName==="INPUT") return;
-  const k=e.key;
-  if(k==="ArrowLeft"){move(-1);e.preventDefault();}
-  else if(k==="ArrowRight"){move(1);e.preventDefault();}
-  else if(k==="ArrowUp"){rotate();e.preventDefault();}
-  else if(k==="ArrowDown"){softDrop=true;e.preventDefault();}
-  else if(k===" "){hardDrop();e.preventDefault();}
-  else if(k==="p"||k==="P") togglePause();
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k==="ArrowLeft"||k==="a"){move(-1);e.preventDefault();}
+  else if(k==="ArrowRight"||k==="d"){move(1);e.preventDefault();}
+  else if(k==="ArrowUp"||k==="w"||k==="x"){if(!e.repeat)rotate();e.preventDefault();}
+  else if(k==="ArrowDown"||k==="s"){softDrop=true;e.preventDefault();}
+  else if(k===" "){if(!e.repeat)hardDrop();e.preventDefault();}
+  else if(k==="p"||k==="Escape"){if(!e.repeat)togglePause();}
+  else if(k==="Enter"&&state!=="playing"){state==="paused"?togglePause():newGame();}
 });
-addEventListener("keyup",e=>{ if(e.key==="ArrowDown") softDrop=false; });
+addEventListener("keyup",e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k==="ArrowDown"||k==="s") softDrop=false;
+});
+
+// 搖桿（Gamepad API，standard mapping）：
+// 方向鍵/左搖桿移動與加速、A/B/X/Y/LB/RB 旋轉、方向鍵↑ 落下、Start/Select 暫停
+const padPrev={}; let padSoft=false;
+function padEdge(name,on,fn){
+  const now=performance.now(), st=padPrev[name]||(padPrev[name]={on:false,t:0,last:0});
+  if(on&&!st.on){ fn(); st.t=now; st.last=now; }
+  else if(on&&(name==="left"||name==="right")&&now-st.t>220&&now-st.last>=70){ fn(); st.last=now; }
+  st.on=on;
+}
+function pollGamepad(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  const gp=[...pads].find(p=>p&&p.connected);
+  if(!gp){ if(padSoft){softDrop=false;padSoft=false;} return; }
+  const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
+  const ax=gp.axes[0]||0, ay=gp.axes[1]||0, DZ=0.45;
+  padEdge("left", b(14)||ax<-DZ, ()=>move(-1));
+  padEdge("right",b(15)||ax> DZ, ()=>move(1));
+  padEdge("rotate",b(0)||b(1)||b(2)||b(3)||b(4)||b(5), rotate);
+  padEdge("drop", b(12), hardDrop);
+  padEdge("pause",b(9)||b(8), ()=>{ if(state==="playing"||state==="paused") togglePause(); });
+  padEdge("start",b(9), ()=>{ if(state==="ready"||state==="over") newGame(); });
+  const down=b(13)||ay>DZ;
+  if(down!==padSoft){ padSoft=down; softDrop=down; }
+}
+addEventListener("gamepadconnected",e=>{
+  $("padStatus").textContent="🎮 "+e.gamepad.id.slice(0,32)+" 已連接";
+});
+addEventListener("gamepaddisconnected",()=>{ $("padStatus").textContent=""; });
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&state==="playing") togglePause(); });
 
 $("startBtn").addEventListener("click",()=>{ state==="paused"?togglePause():newGame(); });
